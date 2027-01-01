@@ -1,0 +1,21 @@
+# Local development only. The password is not a secret: the port is bound to this machine.
+name: gharkhata
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: gharkhata
+      POSTGRES_PASSWORD: gharkhata
+      POSTGRES_DB: gharkhata_dev
+    ports:
+      - '127.0.0.1:54329:5432'
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./docker/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'gharkhata', '-d', 'gharkhata_test']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  db-data:
