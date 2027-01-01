@@ -96,7 +96,7 @@ Vercel protects preview deployments with its own login. For tests from the app o
 
 - Work on `dev`, or on a feature branch that is merged into `dev`. Release with a pull request from `dev` to `main`. Never push to `main` directly.
 - `.github/workflows/ci.yml` runs format, lint, typecheck, build and all tests for every push and pull request.
-- Vercel deploys through its GitHub connection. GitHub Actions does not deploy.
+- Vercel deploys through its GitHub connection. GitHub Actions only checks the code and does not deploy.
 
 **Migrations** never run by themselves. `.github/workflows/migrate.yml` runs them by hand. It needs two GitHub environments, `database-preview` and `database-production`, each with the secret `DATABASE_URL_UNPOOLED` (the direct URL of that database).
 
