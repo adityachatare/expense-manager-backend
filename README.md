@@ -85,6 +85,23 @@ Set these variables in Vercel, with different values for Production and Preview:
 
 **Changing to Resend later:** Gmail is made for people, not for apps. Google can block logins from a server, and the emails land in spam more often. With an own domain, verify it at Resend, create an API key with sending access only, keep click tracking off (it replaces the secret links), and set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `EMAIL_FROM`. The free plan allows 100 emails per day.
 
-Then, for each environment: run the migrations with the direct URL of that database in `DATABASE_URL_UNPOOLED` and the `--remote` flag, deploy, and open `/health`. Always do preview first.
-
 Vercel protects preview deployments with its own login. For tests from the app or a script, turn on "Protection Bypass for Automation" and send its secret in the `x-vercel-protection-bypass` header.
+
+## Branches and CI/CD
+
+| Branch | Use         | Vercel                              | Database   |
+| ------ | ----------- | ----------------------------------- | ---------- |
+| `dev`  | Development | Preview deployment on every push    | preview    |
+| `main` | Production  | Production deployment on every push | production |
+
+- Work on `dev`, or on a feature branch that is merged into `dev`. Release with a pull request from `dev` to `main`. Never push to `main` directly.
+- `.github/workflows/ci.yml` runs format, lint, typecheck, build and all tests for every push and pull request.
+- Vercel deploys through its GitHub connection. GitHub Actions does not deploy.
+
+**Migrations** never run by themselves. `.github/workflows/migrate.yml` runs them by hand. It needs two GitHub environments, `database-preview` and `database-production`, each with the secret `DATABASE_URL_UNPOOLED` (the direct URL of that database).
+
+When a change has a new migration:
+
+1. Write it so that the running version still works with it. For example, add a column first and remove the old one in a later release.
+2. Push to `dev`. In GitHub open Actions > Migrate database > Run workflow, choose branch `dev` and `database-preview`. Test the preview.
+3. Run it again with branch `dev` and `database-production`, then merge the pull request into `main`.

@@ -1,0 +1,47 @@
+name: Migrate database
+
+# Runs only by hand: Actions > Migrate database > Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Database to migrate
+        type: choice
+        required: true
+        options:
+          - database-preview
+          - database-production
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrate-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Migrate ${{ inputs.environment }}
+    if: github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Each GitHub environment has its own DATABASE_URL_UNPOOLED secret.
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+          cache: npm
+      - run: npm ci
+      - name: Apply pending migrations
+        env:
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+        run: |
+          if [ -z "$DATABASE_URL_UNPOOLED" ]; then
+            echo "::error::Add the secret DATABASE_URL_UNPOOLED to this GitHub environment"
+            exit 1
+          fi
+          # Logs of a public repository are public, so the server name is hidden.
+          node -e 'console.log("::add-mask::" + new URL(process.env.DATABASE_URL_UNPOOLED).hostname)'
+          npm run migrate -- --remote
