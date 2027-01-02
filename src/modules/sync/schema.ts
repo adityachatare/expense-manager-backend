@@ -17,7 +17,7 @@ export interface Position {
 const position = z.tuple([
   z.uuid(),
   z.number().int().nonnegative(),
-  z.enum(['', 'bank', 'card', 'category', 'expense']),
+  z.enum(['', 'bank', 'card', 'category', 'expense', 'vehicle']),
   z.string().regex(/^[A-Za-z0-9_-]{0,64}$/),
 ]);
 

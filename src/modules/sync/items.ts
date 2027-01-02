@@ -6,9 +6,15 @@ import { AppError } from '../../errors.js';
 import type { AuthContext } from '../../middleware/auth.js';
 import { lockHousehold, nextRevision } from '../household/repository.js';
 
-export type Entity = 'bank' | 'card' | 'category' | 'expense';
+export type Entity = 'bank' | 'card' | 'category' | 'expense' | 'vehicle';
 
-const TABLES = { bank: 'banks', card: 'cards', category: 'categories', expense: 'expenses' };
+const TABLES: Record<Entity, string> = {
+  bank: 'banks',
+  card: 'cards',
+  category: 'categories',
+  expense: 'expenses',
+  vehicle: 'vehicles',
+};
 
 const ownership = `CASE WHEN t.owner_id IS NULL THEN 'joint' ELSE 'personal' END`;
 /** True if the account may be seen by the user in $2. */
@@ -44,13 +50,18 @@ export const VIEWS: Record<Entity, string> = {
         'bankName', CASE WHEN ${isVisible('b')} THEN t.bank_name END,
         'cardId', CASE WHEN ${isVisible('c')} THEN t.card_id END,
         'cardName', CASE WHEN ${isVisible('c')} THEN t.card_name END,
-        'note', t.note, 'photoId', t.photo_id, 'paidBy', t.paid_by,
+        'note', t.note, 'photoId', t.photo_id, 'bill', t.bill, 'fuel', t.fuel, 'paidBy', t.paid_by,
         'createdAt', ${isoTime('t.created_at')},
         'updatedAt', ${isoTime('t.updated_at')}) AS data
     FROM expenses t
     LEFT JOIN banks b ON b.household_id = t.household_id AND b.id = t.bank_id
     LEFT JOIN cards c ON c.household_id = t.household_id AND c.id = t.card_id
     WHERE t.household_id = $1`,
+  vehicle: `
+    SELECT t.id, t.rev, t.deleted_at,
+      json_build_object('id', t.id, 'name', t.name, 'vehicleType', t.vehicle_type,
+        'fuelType', t.fuel_type, 'numberPlate', t.number_plate) AS data
+    FROM vehicles t WHERE t.household_id = $1 AND $2::uuid IS NOT NULL`,
 };
 
 async function readItem(db: Pool | PoolClient, auth: AuthContext, entity: Entity, id: string) {

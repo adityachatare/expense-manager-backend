@@ -55,7 +55,7 @@ const DEFAULT_BUDGET = 50_000;
 export async function resetHousehold({ pool }: AppDeps, { householdId }: AuthContext) {
   await withTransaction(pool, async (tx) => {
     const rev = await nextRevision(tx, householdId);
-    for (const table of ['expenses', 'banks', 'cards', 'categories']) {
+    for (const table of ['expenses', 'banks', 'cards', 'categories', 'vehicles']) {
       await tx.query(
         `UPDATE ${table} SET deleted_at = now(), rev = $2
          WHERE household_id = $1 AND deleted_at IS NULL`,

@@ -103,5 +103,8 @@ Vercel protects preview deployments with its own login. For tests from the app o
 When a change has a new migration:
 
 1. Write it so that the running version still works with it. For example, add a column first and remove the old one in a later release.
-2. Push to `dev`. In GitHub open Actions > Migrate database > Run workflow, choose branch `dev` and `database-preview`. Test the preview.
-3. Run it again with branch `dev` and `database-production`, then merge the pull request into `main`.
+2. Migrate the preview database **before** the new code is pushed to `dev`, because the push deploys it at once. Push the migration file alone first, then in GitHub open Actions > Migrate database > Run workflow, choose branch `dev` and `database-preview`.
+3. Push the code to `dev` and test the preview.
+4. Run the workflow again with branch `dev` and `database-production`, then merge the pull request into `main`.
+
+The same applies to your local database: `npm run dev` restarts on every change, so run `npm run migrate` before you write code that needs the new tables.

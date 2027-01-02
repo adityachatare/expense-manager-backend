@@ -14,6 +14,7 @@ import { linkRoutes } from './modules/links/routes.js';
 import { meRoutes } from './modules/me/routes.js';
 import { photoRoutes } from './modules/photos/routes.js';
 import { syncRoutes } from './modules/sync/routes.js';
+import { vehicleRoutes } from './modules/vehicles/routes.js';
 
 export function createApp(deps: AppDeps, app: Express = express()): Express {
   // Sends Express's own last-resort error page without a stack trace.
@@ -44,6 +45,7 @@ export function createApp(deps: AppDeps, app: Express = express()): Express {
   app.use('/v1/categories', protect, categoryRoutes(deps));
   app.use('/v1/banks', protect, bankRoutes(deps));
   app.use('/v1/cards', protect, cardRoutes(deps));
+  app.use('/v1/vehicles', protect, vehicleRoutes(deps));
   app.use('/v1/photos', protect, photoRoutes(deps));
 
   app.use(notFound);

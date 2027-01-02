@@ -527,11 +527,11 @@ Errors: `HOUSEHOLD_FULL`, `RATE_LIMITED`, `VALIDATION_ERROR` for the own email. 
 
 ### POST /v1/household/reset
 
-**Login.** Body `{ "confirm": "RESET" }`. Answers `204`. For both members it deletes all expenses, banks, cards and own categories, clears the payment defaults, brings back the default categories and sets the budget to 50000. Ask the user first. Run a sync afterwards.
+**Login.** Body `{ "confirm": "RESET" }`. Answers `204`. For both members it deletes all expenses, banks, cards, vehicles and own categories, clears the payment defaults, brings back the default categories and sets the budget to 50000. Ask the user first. Run a sync afterwards.
 
 ## 8. Ledger items
 
-Expenses, categories, banks and cards all work the same way. All need a **login**.
+Expenses, categories, banks, cards and vehicles all work the same way. All need a **login**.
 
 | Call                                | Answer                                                                      |
 | ----------------------------------- | --------------------------------------------------------------------------- |
@@ -584,31 +584,119 @@ Answer `201`:
   "cardName": null,
   "note": "Weekly market",
   "photoId": "photo_1",
+  "bill": null,
+  "fuel": null,
   "paidBy": "e20929dc-45d3-4202-8f0c-d298d7a20fcf",
   "createdAt": "2027-01-01T20:51:03.139Z",
   "updatedAt": "2027-01-01T20:51:03.139Z"
 }
 ```
 
-| Field           | Rules                                                  |
-| --------------- | ------------------------------------------------------ |
-| `title`         | 1 to 120 characters                                    |
-| `amount`        | Money, always positive                                 |
-| `type`          | `expense` or `income`                                  |
-| `categoryId`    | A category of the household. It may be deleted already |
-| `date`          | Year 1900 to 2099                                      |
-| `paymentMethod` | `UPI`, `Cash`, `Card` or `NetBanking`                  |
-| `upiApp?`       | `GPay`, `PhonePe`, `Paytm` or `BHIM`. Only for `UPI`   |
-| `bankId?`       | Only for `UPI` and `NetBanking`                        |
-| `cardId?`       | Only for `Card`                                        |
-| `note?`         | Up to 500 characters, can have several lines           |
-| `photoId?`      | A photo of kind `bill` that is uploaded already        |
+| Field           | Rules                                                       |
+| --------------- | ----------------------------------------------------------- |
+| `title`         | 1 to 120 characters                                         |
+| `amount`        | Money, always positive                                      |
+| `type`          | `expense` or `income`                                       |
+| `categoryId`    | A category of the household. It may be deleted already      |
+| `date`          | Year 1900 to 2099                                           |
+| `paymentMethod` | `UPI`, `Cash`, `Card` or `NetBanking`                       |
+| `upiApp?`       | `GPay`, `PhonePe`, `Paytm` or `BHIM`. Only for `UPI`        |
+| `bankId?`       | Only for `UPI` and `NetBanking`                             |
+| `cardId?`       | Only for `Card`                                             |
+| `note?`         | Up to 500 characters, can have several lines                |
+| `photoId?`      | A photo of kind `bill` that is uploaded already             |
+| `bill?`         | The items of a market bill, see [Market bill](#market-bill) |
+| `fuel?`         | The details of a fuel fill, see [Fuel](#fuel)               |
 
 - The server sets `paidBy` to the caller and copies the names, icon and color. The copies stay when the category or account is deleted.
 - Both members can delete any expense.
-- An unknown category, bank, card or photo gives `NOT_FOUND`.
+- An unknown category, bank, card, photo or vehicle gives `NOT_FOUND`.
+- `bill` and `fuel` are only for `type` `expense`, and never together. Otherwise `VALIDATION_ERROR`.
+- Every answer has both keys, `null` if not used. Inside them, optional fields that were not sent are `null` too.
 - If the partner paid from a personal account, `bankId`, `bankName`, `cardId` and `cardName` are `null`.
 - `paidBy` is `null` if that user deleted their account.
+
+#### Market bill
+
+An expense with a `bill`. The shop name is the `title`. The app picks the category, for example `cat_groceries`.
+
+```json
+{
+  "title": "BigBasket",
+  "amount": 2400,
+  "type": "expense",
+  "categoryId": "cat_groceries",
+  "date": "2027-01-11T06:00:00.000Z",
+  "paymentMethod": "Card",
+  "cardId": "card_amex",
+  "photoId": "photo_1",
+  "bill": {
+    "items": [
+      { "name": "Basmati rice", "quantity": 5, "unit": "kg", "rate": 124, "amount": 620 },
+      { "name": "Sunflower oil", "quantity": 2, "unit": "litre", "rate": 155, "amount": 310 },
+      { "name": "Vegetables", "amount": 1520 }
+    ],
+    "discount": 50
+  }
+}
+```
+
+In the answer, the last item is `{ "name": "Vegetables", "amount": 1520, "quantity": null, "unit": null, "rate": null }`. The order of the items stays, the order of the keys can change.
+
+| Field               | Rules                                                     |
+| ------------------- | --------------------------------------------------------- |
+| `items`             | 1 to 100 items                                            |
+| `items[].name`      | 1 to 80 characters, one line                              |
+| `items[].amount`    | Money                                                     |
+| `items[].quantity?` | 0.001 to 99,999, at most 3 decimals                       |
+| `items[].unit?`     | `piece`, `kg` or `litre`                                  |
+| `items[].rate?`     | Money, the price of one unit                              |
+| `discount?`         | Money. Leave it out or send `null` for no discount, not 0 |
+
+These give `VALIDATION_ERROR`:
+
+- An item has only some of `quantity`, `unit` and `rate`. Send all three or none.
+- `items[].amount` differs from `quantity` x `rate` by more than 0.01.
+- `amount` is not exactly the sum of the items minus the discount. Add in whole paise, because with decimals `0.1 + 0.2` is not `0.3`.
+
+#### Fuel
+
+An expense with a `fuel`. The app picks the category, for example `cat_transport`.
+
+```json
+{
+  "title": "Petrol, Swift",
+  "amount": 1500,
+  "type": "expense",
+  "categoryId": "cat_transport",
+  "date": "2027-01-14T04:30:00.000Z",
+  "paymentMethod": "UPI",
+  "bankId": "bank_hdfc",
+  "fuel": {
+    "vehicleId": "veh_swift",
+    "fuelType": "petrol",
+    "quantity": 15,
+    "rate": 100,
+    "odometerKm": 24510,
+    "fullTank": true
+  }
+}
+```
+
+In the answer, `fuel` also has `vehicleName`, here `"Swift"`. The server copies it from the vehicle, and it stays when the vehicle is deleted. Do not send it, it is refused.
+
+| Field         | Rules                                                                                            |
+| ------------- | ------------------------------------------------------------------------------------------------ |
+| `vehicleId`   | A vehicle of the household. It may be deleted already                                            |
+| `fuelType`    | `petrol`, `diesel` or `cng`. May differ from the vehicle, because many CNG cars also take petrol |
+| `quantity`    | 0.001 to 99,999, at most 3 decimals. **Litres for petrol and diesel, kilograms for CNG**         |
+| `rate`        | Money, per litre or per kilogram                                                                 |
+| `odometerKm?` | Whole number, 0 to 9,999,999                                                                     |
+| `fullTank`    | `true` or `false`                                                                                |
+
+- `amount` must be close to `quantity` x `rate`. It is refused only if it is off by more than 1.00 **and** by more than 1% of `amount`.
+- The server does not compare `odometerKm` with other entries, because offline entries arrive late. The app warns the user if a reading looks wrong.
+- The server does not calculate mileage. The app does it from its local data.
 
 ### PUT, DELETE /v1/categories/{id}
 
@@ -700,6 +788,40 @@ Answer `201`:
 
 Like a bank, with `cardType` `Credit` or `Debit`.
 
+### PUT, DELETE /v1/vehicles/{id}
+
+Request:
+
+```json
+{
+  "name": "Swift",
+  "vehicleType": "car",
+  "fuelType": "petrol",
+  "numberPlate": "MH 00 AB 0000"
+}
+```
+
+Answer `201`:
+
+```json
+{
+  "id": "veh_swift",
+  "name": "Swift",
+  "vehicleType": "car",
+  "fuelType": "petrol",
+  "numberPlate": "MH 00 AB 0000"
+}
+```
+
+| Field          | Rules                                                   |
+| -------------- | ------------------------------------------------------- |
+| `name`         | 1 to 60 characters, one line                            |
+| `vehicleType`  | `car`, `twoWheeler` or `other`                          |
+| `fuelType`     | `petrol`, `diesel` or `cng`                             |
+| `numberPlate?` | 1 to 15 characters, one line. The format is not checked |
+
+Both members see, use and delete all vehicles. Deleting a vehicle keeps its fuel entries.
+
 **Personal accounts** are visible only to the user who created them. The partner never receives them and cannot use or delete them.
 
 ## 9. Photos
@@ -773,6 +895,8 @@ An answer with one new expense and one deleted category:
         "cardName": null,
         "note": "Weekly market",
         "photoId": "photo_1",
+        "bill": null,
+        "fuel": null,
         "paidBy": "e20929dc-45d3-4202-8f0c-d298d7a20fcf",
         "createdAt": "2027-01-01T20:51:03.139Z",
         "updatedAt": "2027-01-01T20:51:03.139Z"
@@ -789,9 +913,9 @@ An answer with one new expense and one deleted category:
 }
 ```
 
-- `entity` is `expense`, `category`, `bank` or `card`. `data` is the same object that `PUT` returns. Deleted items have no `data`.
+- `entity` is `expense`, `category`, `bank`, `card` or `vehicle`. Skip a kind that the app does not know. `data` is the same object that `PUT` returns. Deleted items have no `data`.
 - `household` and `members` are always complete. Replace the local ones.
-- There are at most 1000 changes in one answer. If `hasMore` is `true`, ask again at once with the new cursor.
+- There are at most 1000 changes in one answer, and fewer if they are big, like bills with many items. So decide only by `hasMore`, never by the number of changes. If `hasMore` is `true`, ask again at once with the new cursor.
 - If nothing changed, `changes` is empty and the cursor stays the same.
 - The cursor is opaque text. Do not read or change it. It belongs to one user, so delete it at logout.
 
@@ -801,6 +925,7 @@ An answer with one new expense and one deleted category:
 2. For each change: if `deleted`, remove the item. Otherwise insert or replace it. Removing an item that the app does not have is fine.
 3. If the answer is `400 VALIDATION_ERROR`, the cursor is not valid. Sync again without a cursor, and replace all local items when the last page has arrived. Keep the queue of unsent changes.
 4. Run only one sync at a time.
+5. **After an app update that knows more kinds or fields than before, sync once without a cursor** and replace the local items, as in rule 3. The older version skipped them, and the old cursor does not bring them again. This is needed for the version that adds vehicles, `bill` and `fuel`.
 
 **When to sync:** at app start, on return to the foreground, after own writes, on pull to refresh, and every 15 seconds while the app is open. So a change reaches the partner in about 15 seconds. There are no push messages or WebSockets.
 
@@ -811,24 +936,24 @@ Sync does not include payment defaults, `pendingInvite` or `emailVerified`. Load
 The app saves every change locally first, and puts it in a queue.
 
 1. Make the id when the user saves, and keep it for every retry.
-2. Send the queue in order, one request at a time. So a category, account or photo arrives before the expense that uses it.
+2. Send the queue in order, one request at a time. So a category, account, vehicle or photo arrives before the expense that uses it.
 3. If an item was created and deleted offline before its `PUT` was ever tried, drop both. If the `PUT` was tried, send both, because it may have arrived.
 4. Send the queue first, then sync.
 5. While a change is still in the queue, show the local version, also if a sync brings something else for that id.
 
 What to do with each answer:
 
-| Answer                                          | Action                                                                                                                                                               |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `200`, `201`                                    | Save the returned item, remove the entry from the queue                                                                                                              |
-| `204`                                           | Remove the entry from the queue                                                                                                                                      |
-| No network, timeout, `500`, `502`, `503`, `504` | Keep it. Try again later, and wait longer each time                                                                                                                  |
-| `429`                                           | Keep it. Wait for `Retry-After`                                                                                                                                      |
-| `401`                                           | Refresh, then try again. If the session has ended, keep the queue for the same user until the next login                                                             |
-| `410`                                           | Remove the local item and the entry                                                                                                                                  |
-| `409 LAST_CATEGORY`                             | Remove the entry, and bring the category back in the app                                                                                                             |
-| `404` for an expense                            | Something it uses is missing. If it has a photo, upload the photo again with the same id, then retry. Otherwise ask the user to choose the category or account again |
-| `400`, `413`, `415`                             | Do not retry. Show the problem to the user, who can correct or discard it                                                                                            |
+| Answer                                          | Action                                                                                                                                                                        |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `200`, `201`                                    | Save the returned item, remove the entry from the queue                                                                                                                       |
+| `204`                                           | Remove the entry from the queue                                                                                                                                               |
+| No network, timeout, `500`, `502`, `503`, `504` | Keep it. Try again later, and wait longer each time                                                                                                                           |
+| `429`                                           | Keep it. Wait for `Retry-After`                                                                                                                                               |
+| `401`                                           | Refresh, then try again. If the session has ended, keep the queue for the same user until the next login                                                                      |
+| `410`                                           | Remove the local item and the entry                                                                                                                                           |
+| `409 LAST_CATEGORY`                             | Remove the entry, and bring the category back in the app                                                                                                                      |
+| `404` for an expense                            | Something it uses is missing. If it has a photo, upload the photo again with the same id, then retry. Otherwise ask the user to choose the category, account or vehicle again |
+| `400`, `413`, `415`                             | Do not retry. Show the problem to the user, who can correct or discard it                                                                                                     |
 
 Login, signup, join, budget, reset, invites and account changes need a network. Do not queue them.
 

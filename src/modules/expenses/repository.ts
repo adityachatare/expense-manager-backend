@@ -22,14 +22,21 @@ export async function insertExpense(
   auth: AuthContext,
   id: string,
   input: ExpenseInput,
-  copied: { category: Category; bankName: string | null; cardName: string | null },
+  copied: {
+    category: Category;
+    bankName: string | null;
+    cardName: string | null;
+    vehicleName: string | null;
+  },
   rev: number,
 ) {
   const { rowCount } = await tx.query(
     `INSERT INTO expenses (household_id, id, title, amount, type,
        category_id, category_name, category_icon, category_color, occurred_at, payment_method,
-       upi_app, bank_id, bank_name, card_id, card_name, note, photo_id, paid_by, rev)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
+       upi_app, bank_id, bank_name, card_id, card_name, note, photo_id, paid_by, rev,
+       bill, fuel)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20,
+       $21, $22)
      ON CONFLICT DO NOTHING`,
     [
       auth.householdId,
@@ -52,6 +59,8 @@ export async function insertExpense(
       input.photoId,
       auth.userId,
       rev,
+      input.bill,
+      input.fuel && { ...input.fuel, vehicleName: copied.vehicleName },
     ],
   );
   return rowCount;

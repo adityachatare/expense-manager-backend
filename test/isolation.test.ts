@@ -1,12 +1,27 @@
 import request from 'supertest';
 import { expect, it } from 'vitest';
 import type { Session } from './api.js';
-import { bank, card, category, createLedgerApi, expense, newId } from './ledger.js';
+import {
+  bank,
+  card,
+  category,
+  createLedgerApi,
+  expense,
+  fuelOf,
+  newId,
+  vehicle,
+} from './ledger.js';
 
 const { app, pool, signup, put, remove, sync, call, as } = createLedgerApi();
 const PNG = Buffer.from('89504e470d0a1a0a00', 'hex');
 
-const ITEMS = { expenses: expense, categories: category, banks: bank, cards: card };
+const ITEMS = {
+  expenses: expense,
+  categories: category,
+  banks: bank,
+  cards: card,
+  vehicles: vehicle,
+};
 const uploadPhoto = (session: Session, id: string, kind: string) =>
   request(app)
     .put(`/v1/photos/${id}?kind=${kind}`)
@@ -17,7 +32,7 @@ const uploadPhoto = (session: Session, id: string, kind: string) =>
 /** Every row of the household, so that any change is noticed. */
 async function snapshot(session: Session) {
   const household = session.me.household.id;
-  const tables = ['expenses', 'categories', 'banks', 'cards', 'photos', 'memberships'];
+  const tables = [...Object.keys(ITEMS), 'photos', 'memberships'];
   const rows = await Promise.all(
     tables.map(async (table) => {
       const result = await pool.query<{ rows: unknown }>(
@@ -59,6 +74,7 @@ it('household B cannot read, change or delete anything of household A', async ()
     await put(b, `expenses/${newId()}`, { ...expense, paymentMethod: 'UPI', bankId: id }),
     await put(b, `expenses/${newId()}`, { ...expense, paymentMethod: 'Card', cardId: id }),
     await put(b, `expenses/${newId()}`, { ...expense, photoId: id }),
+    await put(b, `expenses/${newId()}`, fuelOf(id)),
   ];
   expect(refused.map((res) => res.status)).toEqual(Array(refused.length).fill(404));
   expect(JSON.stringify(await sync(b))).not.toContain(id);

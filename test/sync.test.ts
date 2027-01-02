@@ -12,6 +12,18 @@ const addMany = (householdId: string, count: number, rev: number, prefix: string
     [householdId, count, rev, prefix],
   );
 
+/** Bills with items of 900 bytes each. The names are Hindi: 3 bytes for one character. */
+const addBills = (householdId: string, count: number, items: number) =>
+  pool.query(
+    `INSERT INTO expenses (household_id, id, title, amount, type, category_id, category_name,
+       category_icon, category_color, occurred_at, payment_method, rev, bill)
+     SELECT $1, 'b' || n, 'Shop', 10, 'expense', 'c', 'c', 'i', '#4CAF50', now(), 'Cash', 1,
+       jsonb_build_object('items', (SELECT jsonb_agg(jsonb_build_object('name', repeat('क', 300)))
+         FROM generate_series(1, $3::int)))
+     FROM generate_series(1, $2::int) n`,
+    [householdId, count, items],
+  );
+
 describe('GET /v1/sync', () => {
   it('first returns everything that is not deleted', async () => {
     const { admin, spouse } = await couple();
@@ -62,6 +74,46 @@ describe('GET /v1/sync', () => {
     expect(all.pages).toBe(3);
     expect(all.changes).toHaveLength(2509);
     expect(new Set(all.changes.map((change) => change.id)).size).toBe(2509);
+  });
+
+  it('goes on after a page that ends on a vehicle', async () => {
+    const session = await signup();
+    await pool.query(
+      `INSERT INTO vehicles (household_id, id, name, vehicle_type, fuel_type, rev)
+       SELECT $1, 'v' || n, 'Swift', 'car', 'petrol', 1 FROM generate_series(1, 1500) n`,
+      [session.me.household.id],
+    );
+    const first = (await syncRaw(session)).body as SyncPage;
+    expect(first.changes.at(-1)?.entity).toBe('vehicle');
+    const all = await sync(session);
+    expect(all.pages).toBe(2);
+    expect(new Set(all.changes.map((change) => change.id)).size).toBe(1509);
+    expect(all.changes).toHaveLength(1509);
+  });
+
+  it('sends big bills in several pages that are small enough for Vercel', async () => {
+    const session = await signup();
+    await addBills(session.me.household.id, 250, 35); // about 8 MB
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    for (let more = true; more; pages++) {
+      const page = (await syncRaw(session, cursor)).body as SyncPage;
+      expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(3_100_000);
+      seen.push(...page.changes.map((change) => change.id));
+      ({ cursor, hasMore: more } = page);
+    }
+    expect(pages).toBe(3);
+    expect(seen).toHaveLength(259);
+    expect(new Set(seen).size).toBe(259);
+  });
+
+  it('moves forward even if one change is over the size limit', async () => {
+    const session = await signup();
+    await addBills(session.me.household.id, 2, 3500);
+    const all = await sync(session);
+    expect(all.changes).toHaveLength(11);
+    expect(all.pages).toBe(3);
   });
 
   it('pages through the deletions of one big reset', async () => {

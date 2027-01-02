@@ -3,10 +3,28 @@ import type { AppDeps } from '../../deps.js';
 import { AppError } from '../../errors.js';
 import type { AuthContext } from '../../middleware/auth.js';
 import { findHousehold, findMembers } from '../household/repository.js';
-import { findChanges } from './repository.js';
+import { findChanges, type ChangeRow } from './repository.js';
 import { decodeCursor, encodeCursor, invalidCursor, type Position } from './schema.js';
 
 const PAGE_SIZE = 1000;
+/** Vercel refuses answers over 4.5 MB. Bills can be big, so a page also ends by its size. */
+const PAGE_BYTES = 3_000_000;
+
+const toChange = ({ entity, id, deleted, data }: ChangeRow) =>
+  deleted ? { entity, id, deleted } : { entity, id, deleted, data };
+
+/** The changes that fit in one page. There is always at least one, so the app moves forward. */
+function takePage(rows: ChangeRow[]) {
+  const changes: ReturnType<typeof toChange>[] = [];
+  let bytes = 0;
+  for (const row of rows.slice(0, PAGE_SIZE)) {
+    const change = toChange(row);
+    bytes += Buffer.byteLength(JSON.stringify(change));
+    if (changes.length > 0 && bytes > PAGE_BYTES) break;
+    changes.push(change);
+  }
+  return changes;
+}
 
 export function sync({ pool }: AppDeps, auth: AuthContext, cursor: string | undefined) {
   const start: Position = cursor
@@ -27,16 +45,14 @@ export function sync({ pool }: AppDeps, auth: AuthContext, cursor: string | unde
         limit: PAGE_SIZE + 1,
         withDeleted: cursor !== undefined,
       });
-      const page = rows.slice(0, PAGE_SIZE);
-      const last = page.at(-1);
+      const changes = takePage(rows);
+      const last = rows[changes.length - 1];
       return {
         household: found.household,
         members: await findMembers(tx, auth.householdId),
-        changes: page.map(({ entity, id, deleted, data }) =>
-          deleted ? { entity, id, deleted } : { entity, id, deleted, data },
-        ),
+        changes,
         cursor: last ? encodeCursor({ ...last, userId: auth.userId }) : encodeCursor(start),
-        hasMore: rows.length > PAGE_SIZE,
+        hasMore: rows.length > changes.length,
       };
     },
     'REPEATABLE READ',

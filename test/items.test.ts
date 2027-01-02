@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bank, card, category, createLedgerApi, expense, newId } from './ledger.js';
+import { bank, card, category, createLedgerApi, expense, newId, vehicle } from './ledger.js';
 
 const { pool, signup, couple, put, remove, add, find, sync, call, as } = createLedgerApi();
 
@@ -8,6 +8,7 @@ describe.each([
   ['categories', category, { name: 'Other' }],
   ['banks', bank, { name: 'Other' }],
   ['cards', card, { name: 'Other' }],
+  ['vehicles', vehicle, { name: 'Other' }],
 ])('%s', (kind, body, change) => {
   it('creates once, and returns the stored item on a retry', async () => {
     const session = await signup();
@@ -248,6 +249,7 @@ describe('household', () => {
       await add(admin, 'categories', category),
       await add(spouse, 'banks', mine),
       await add(admin, 'cards', card),
+      await add(admin, 'vehicles', vehicle),
     ];
     const hidden = await add(admin, 'banks', mine);
     await put(spouse, 'me/payment-defaults', {

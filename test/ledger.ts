@@ -27,6 +27,40 @@ export const expense = {
   date: '2027-01-01T10:00:00.000Z',
   paymentMethod: 'Cash',
 };
+export const vehicle = {
+  name: 'Swift',
+  vehicleType: 'car',
+  fuelType: 'petrol',
+  numberPlate: 'MH 00 AB 0000',
+};
+export const marketBill = {
+  ...expense,
+  title: 'BigBasket',
+  amount: 2400,
+  bill: {
+    items: [
+      { name: 'Basmati rice', quantity: 5, unit: 'kg', rate: 124, amount: 620 },
+      { name: 'Sunflower oil', quantity: 2, unit: 'litre', rate: 155, amount: 310 },
+      { name: 'Vegetables', amount: 1520 },
+    ],
+    discount: 50,
+  },
+};
+export const fuelOf = (vehicleId: string, fields: object = {}) => ({
+  ...expense,
+  title: 'Petrol, Swift',
+  amount: 1500,
+  categoryId: 'cat_transport',
+  fuel: {
+    vehicleId,
+    fuelType: 'petrol',
+    quantity: 15,
+    rate: 100,
+    odometerKm: 24510,
+    fullTank: true,
+    ...fields,
+  },
+});
 
 export function createLedgerApi() {
   const api = createTestApi();
